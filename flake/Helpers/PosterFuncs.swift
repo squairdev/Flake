@@ -49,11 +49,17 @@ public class PosterFuncs: ObservableObject {
                 }) {
                     descriptorhelper(url, name, descdir)
                 }
+                // checks for old apple structure
+                else if let cpdir = FileManager.default.enumerator(at: temp, includingPropertiesForKeys: nil)?
+                    .compactMap({$0 as? URL})
+                    .first(where:{$0.lastPathComponent.lowercased() == "com.apple.wallpaperkit.collectionsposter" && $0.hasDirectoryPath && !$0.pathComponents.contains("__MACOSX")})
+                {descriptorhelper(url, name, cpdir)}
                 // checks for mp structure
                 else if let mpdir = FileManager.default.enumerator(at: temp, includingPropertiesForKeys: nil)?
                     .compactMap({$0 as? URL})
                     .first(where:{$0.lastPathComponent.lowercased() == "com.apple.mercuryposter" && $0.hasDirectoryPath && !$0.pathComponents.contains("__MACOSX")})
                 {mercuryhelper(url, name, mpdir)}
+                
                 else{
                     print("[IW] can't import wallpaper, your wallpaper is most likely misconfigured.")
                 }
@@ -163,8 +169,7 @@ public class PosterFuncs: ObservableObject {
         for wrapper in list() {
             let inner: [URL]
             do{
-                _=wf.findContainer(true)
-                let e = wf.getRW()
+                let e = wf.findContainer()
                 if e == false{
                     print("[LC] can't check imports, failed to rw")
                     return false

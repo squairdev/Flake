@@ -56,6 +56,6 @@ Supports **iOS 17.0-27.3**
 
 ### Contributing
 
-Please read <a href="https://github.com/squairdev/Flake/blob/main/CONTRIBUTING.md">CONTRIBUTING.md</a>!
+Please read <a href="https://github.com/squairdev/Flake/blob/main/.github/CONTRIBUTING.md">CONTRIBUTING.md</a>!
 
 ##### *psst... this wasn't made with ai!*
