@@ -52,8 +52,15 @@ public class PosterFuncs: ObservableObject {
                 // checks for old apple structure
                 else if let cpdir = FileManager.default.enumerator(at: temp, includingPropertiesForKeys: nil)?
                     .compactMap({$0 as? URL})
-                    .first(where:{$0.lastPathComponent.lowercased() == "com.apple.wallpaperkit.collectionsposter" && $0.hasDirectoryPath && !$0.pathComponents.contains("__MACOSX")})
-                {descriptorhelper(url, name, cpdir)}
+                    .first(where:{$0.lastPathComponent.lowercased() == "com.apple.wallpaperkit.collectionsposter" && $0.hasDirectoryPath && !$0.pathComponents.contains("__MACOSX")}){
+                        let cpcontents = try FileManager.default.contentsOfDirectory(at: cpdir, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles])
+                        if let cpdesc = cpcontents.first(where:{
+                            let n = $0.lastPathComponent.lowercased()
+                            return n == "descriptors" || n == "descriptor"
+                        }){descriptorhelper(url, name, cpdesc)}else{
+                            print("[IW] can't import wallpaper, no descriptors folder in CollectionsPoster.")
+                        }
+                    }
                 // checks for mp structure
                 else if let mpdir = FileManager.default.enumerator(at: temp, includingPropertiesForKeys: nil)?
                     .compactMap({$0 as? URL})
