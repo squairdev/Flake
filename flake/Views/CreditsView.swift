@@ -38,6 +38,7 @@ struct CreditsView: View {
             Spacer()
         }
         .onTapGesture {
+            Man.shared.hapticTap()
             UIApplication.shared.open(URL(string: url)!)
         }
     }

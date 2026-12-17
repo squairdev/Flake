@@ -12,6 +12,7 @@ import UniformTypeIdentifiers
 struct WorseView: View {
     static let shared = WorseView()
     @ObservedObject var qf = PosterFuncs.shared
+    public var wf = Blobswap()
     @StateObject private var mgr = Man.shared
     @State public var importing = false
     @State public var whichpop: whichpop?
@@ -23,10 +24,12 @@ struct WorseView: View {
             Form{
                 Section(header: Text("Version \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "Unknown")")){
                     Button("Import"){
+                        mgr.hapticTap()
                         importing=true
                     }
                     
                     Button(mgr.status){
+                        mgr.hapticTap()
                         mgr.status = "Applying..."
                         applying = true
                         Task{
@@ -42,6 +45,7 @@ struct WorseView: View {
                     .alert(item: $applyactive) { alert in
                         switch alert {
                         case .success:
+                            mgr.hapticSwitch(.success)
                             return Alert(
                                 title: Text("Applied successfully!"),
                                 message: Text("Once you click the button below, an app will open. Please close it from your app switcher (do not swipe out of it normally)."),
@@ -56,6 +60,7 @@ struct WorseView: View {
                                 )
                             )
                         case .error:
+                            mgr.hapticSwitch(.error)
                             return Alert(
                                 title: Text("Error Applying Wallpaper(s)"),
                                 message: Text("Something went wrong while applying! Please check the logs."),
@@ -95,6 +100,8 @@ struct WorseView: View {
                 .toolbar {
                     ToolbarItem(placement: .topBarTrailing) {
                         Button(){
+                            _=wf.getRW()
+                            mgr.hapticTap()
                             whichpop = .settings
                         }label: {
                             Image(systemName: "gear")
@@ -102,6 +109,7 @@ struct WorseView: View {
                     }
                     ToolbarItem(placement: .topBarLeading) {
                         Button(){
+                            mgr.hapticTap()
                             whichpop = .explore
                         }label: {
                             Image(systemName: "safari")

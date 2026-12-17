@@ -178,7 +178,7 @@ public class PosterFuncs: ObservableObject {
             do{
                 let e = wf.findContainer()
                 if e == false{
-                    print("[LC] can't check imports, failed to rw")
+                    print("[LC] can't check imports, failed to find container")
                     return false
                 }
                 // gets content of wrapper
@@ -209,7 +209,13 @@ public class PosterFuncs: ObservableObject {
     
     // MARK: MP/mercurycopy
     func mercurycopy(_ inner: [URL]) -> Bool{
-        let root = URL(fileURLWithPath: mgr.pbpath + mgr.mpextension, isDirectory: true)
+        let full = mgr.pbpath + mgr.mpextension
+        let e = wf.getRW(full)
+        if e == false{
+            print("[MP] can't copy mercury, failed to get rw")
+            return false
+        }
+        let root = URL(fileURLWithPath: full, isDirectory: true)
         
         for folder in inner {
             let target = root.appendingPathComponent(folder.lastPathComponent, isDirectory: true)
@@ -232,7 +238,13 @@ public class PosterFuncs: ObservableObject {
     
     // MARK: DE/normalcopy
     func normalcopy(_ inner: [URL]) -> Bool{
-        let root = URL(fileURLWithPath: mgr.pbpath + mgr.pbextension, isDirectory: true)
+        let full = mgr.pbpath + mgr.pbextension
+        let e = wf.getRW(full)
+        if e == false{
+            print("[DE] can't copy descriptors, failed to get rw")
+            return false
+        }
+        let root = URL(fileURLWithPath: full, isDirectory: true)
         for folder in inner {
             let target = root.appendingPathComponent(folder.lastPathComponent, isDirectory: true)
             do{

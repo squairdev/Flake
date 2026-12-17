@@ -8,6 +8,7 @@
 import Foundation
 import Combine
 import UniformTypeIdentifiers
+import UIKit
 
 final class Man: ObservableObject {
     static let shared = Man()
@@ -22,4 +23,18 @@ final class Man: ObservableObject {
     
     @Published var customURL = "https://raw.githubusercontent.com/SerStars/Nugget-Wallpapers/refs/heads/main/wallpapers-custom.json"
     @Published var appleURL = "https://raw.githubusercontent.com/SerStars/Nugget-Wallpapers/refs/heads/main/wallpapers-apple.json"
+    
+    @MainActor
+    func hapticTap(_ style: UIImpactFeedbackGenerator.FeedbackStyle = .light){
+        let gen = UIImpactFeedbackGenerator(style: style)
+        gen.prepare()
+        gen.impactOccurred()
+    }
+
+    @MainActor
+    func hapticSwitch(_ type: UINotificationFeedbackGenerator.FeedbackType){
+        let gen = UINotificationFeedbackGenerator()
+        gen.prepare()
+        gen.notificationOccurred(type)
+    }
 }

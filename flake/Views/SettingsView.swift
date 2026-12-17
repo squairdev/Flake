@@ -25,17 +25,19 @@ struct SettingsView: View {
                     TextField("PosterBoard Container Path", text: $mgr.pbpath, axis: .vertical).lineLimit(2)
                     
                     Button("Update Path"){
+                        mgr.hapticTap()
                         wf.save("com.apple.PosterBoard", mgr.pbpath)
                     }.disabled(mgr.pbpath.isEmpty)
                     
                     Button("Fetch Path"){
+                        mgr.hapticTap()
                         _=wf.findContainer(true)
                     }
                 }
                 Section(header: Text("PosterBoard Settings")){
                     
                     Button("Reset Collections",role: .destructive){
-                        _=wf.findContainer()
+                        mgr.hapticTap()
                         let e = mgr.pbpath + mgr.pbextension
                         let dir = URL(fileURLWithPath: e, isDirectory: true)
                         do{
@@ -49,7 +51,7 @@ struct SettingsView: View {
                     }.disabled(mgr.pbpath.isEmpty)
                     
                     Button("Reset MercuryPoster",role: .destructive){
-                        _=wf.findContainer()
+                        mgr.hapticTap()
                         let e = mgr.pbpath + mgr.mpextension
                         let dir = URL(fileURLWithPath: e, isDirectory: true)
                         do{
@@ -63,12 +65,21 @@ struct SettingsView: View {
                     }.disabled(mgr.pbpath.isEmpty)
                     
                     Button("Open PosterBoard"){
+                        mgr.hapticTap()
                         if let cls = NSClassFromString("LSApplicationWorkspace") as? NSObject.Type,
                            let workspace = cls.perform(NSSelectorFromString("defaultWorkspace"))?.takeUnretainedValue() as? NSObject{
                             _ = workspace.perform(NSSelectorFromString("openApplicationWithBundleID:"), with: "com.apple.PosterBoard")
                            }
                     }
                 }
+                
+                Section(header: Text("Other")){
+                    Button("Check for updates"){
+                        mgr.hapticTap()
+                        Task{await Updater.shared.checkUpdates()}
+                    }
+                }
+                
                 Section(header: Text("Credits")){
                     CreditsView(name: "Squair", url: "https://github.com/squairdev", desc: "Main developer")
                     CreditsView(name: "roooot", url: "https://github.com/rooootdev", desc: "Blobswap exploit, credits UI")

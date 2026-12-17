@@ -28,6 +28,7 @@ struct LogView: View {
         }
         .overlay(alignment: .topTrailing) {
             Button {
+                mgr.hapticTap()
                 UIPasteboard.general.string = mgr.logOutput
             } label: {
                 // resorted to hstack bc Label() was making weird spacing in settings

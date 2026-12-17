@@ -10,6 +10,7 @@ import SwiftUI
 
 // some code here is refrenced from https://github.com/leminlimez/Pocket-Poster/blob/main/Pocket%20Poster/API/CowabungaAPI.swift
 public class FetchWallpapers{
+    @StateObject private var mgr = Man.shared
     @State public var qf = PosterFuncs()
     func FetchWalls(_ type: String) async -> [wallpapers]{
         let full = "https://raw.githubusercontent.com/SerStars/Nugget-Wallpapers/refs/heads/main/wallpapers-"+type+".json"
@@ -19,6 +20,8 @@ public class FetchWallpapers{
             let (data, response) = try await URLSession.shared.data(for: res) as! (Data, HTTPURLResponse)
             guard response.statusCode == 200 else{
                 print("[FW] can't fetch wallpapers: server responded with code \(response.statusCode)")
+                mgr.hapticSwitch(.error)
+                Alertinator.shared.alert(title: "Failed to download wallpaper!", body: "The server responded with code \(response.statusCode).")
                 return []
             }
             
@@ -33,13 +36,15 @@ public class FetchWallpapers{
     
     @discardableResult
     func DownloadWallpaper(_ url: String, _ name: String? = nil) async -> Bool{
-        let wallurl = URL(string: "https://raw.githubusercontent.com/SerStars/Nugget-Wallpapers/refs/heads/main/"+url)
+        let wallurl = URL(string: url)
         let res = URLRequest(url: wallurl!)
 
         do{
             let (data, response) = try await URLSession.shared.data(for: res) as! (Data, HTTPURLResponse)
             guard response.statusCode == 200 else{
-                print("[FW] can't fetch wallpapers: server responded with code \(response.statusCode)")
+                print("[FW] can't fetch wallpaper: server responded with code \(response.statusCode)")
+                mgr.hapticSwitch(.error)
+                Alertinator.shared.alert(title: "Failed to download wallpaper!", body: "The server responded with code \(response.statusCode).")
                 return false
             }
 
@@ -61,6 +66,8 @@ public class FetchWallpapers{
             return true
         } catch{
             print("[DW] can't download wallpaper: \(error.localizedDescription)")
+            mgr.hapticSwitch(.error)
+            Alertinator.shared.alert(title: "Failed to download/import wallpaper!", body: "Something went wrong when trying to get this wallpaper. Please see the logs.")
             return false
         }
     }

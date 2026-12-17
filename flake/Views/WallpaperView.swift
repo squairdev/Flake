@@ -47,8 +47,6 @@ struct WallpaperView: View{
                                         let success = await DownloadWallpaper(wall)
                                         if success{
                                             isalert = .importyay
-                                        } else if !success{
-                                            isalert = .importsad
                                         }
                                     }
                                 }
@@ -83,10 +81,10 @@ struct WallpaperView: View{
         .alert(item: $isalert){e in
             switch e{
             case .importyay:
+                mgr.hapticSwitch(.success)
                 return Alert(title: Text("Imported Successfully!"), message: Text("The wallpaper will appear in the main view."), dismissButton: .default(Text("Dismiss")))
-            case .importsad:
-                return Alert(title: Text("Failed to import"), message: Text("Check your internet connection!"), dismissButton: .default(Text("Dismiss")))
             case .iPad:
+                mgr.hapticSwitch(.warning)
                 return Alert(title: Text("iPad rendering"),message: Text("iPads are not yet fully optimized for the explore tab yet, sorry! but you can still use it!"),dismissButton: .default(Text("Dismiss")))
             }
         }
@@ -103,7 +101,7 @@ struct WallpaperView: View{
 
     @discardableResult
     func DownloadWallpaper(_ wall: wallpapers) async -> Bool{
-        await waf.DownloadWallpaper(wall.url, wall.name)
+        await waf.DownloadWallpaper("https://raw.githubusercontent.com/SerStars/Nugget-Wallpapers/refs/heads/main/\(wall.url)", wall.name)
     }
 }
 
@@ -186,7 +184,6 @@ struct Walls: View{
 
 enum isalert: Identifiable{
     case importyay
-    case importsad
     case iPad
     
     var id: Self{self}

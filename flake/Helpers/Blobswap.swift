@@ -51,8 +51,7 @@ class Blobswap {
     }
 
     // uhm thanks lung lol,,,
-    func getRW()->Bool{
-        let path = "/private/var/mobile/Containers/Data/Application"
+    func getRW(_ path: String = "/private/var/mobile/Containers/Data/Application")->Bool{
         if path.withCString({bs_grant($0)}){
             print("[RW] getting token")
             
@@ -66,6 +65,7 @@ class Blobswap {
             }
         }else{
             print("[RW] can't access Applications. this is probably because of the way you installed Flake. try installing with SideStore or LiveContainer.")
+            mgr.hapticSwitch(.error)
             Alertinator.shared.alert(title: "Couldn't setup Flake", body: "A crucial part of Flake failed. This is probably because of the way you installed it. Please use something like SideStore or LiveContainer.")
         }
         return false

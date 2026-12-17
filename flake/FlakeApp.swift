@@ -52,13 +52,36 @@ struct flakeApp: App {
         }
         Man.shared.status = "Apply"
         Man.shared.isStatus = false
+        Task{
+            await Updater.shared.checkUpdates()
+        }
     }
     var body: some Scene {
         WindowGroup {
             ContentView()
+                .onOpenURL{url in
+                    guard let comps = URLComponents(url: url, resolvingAgainstBaseURL: true),
+                          comps.host == "download",
+                          let str = comps.queryItems?.first(where:{$0.name == "url"})?.value,
+                          let durl = URL(string: str)else{
+                        return
+                    }
+
+                    let name = durl.deletingPathExtension().lastPathComponent
+                    Man.shared.isStatus = true
+                    Man.shared.status = "Importing..."
+                    Task{
+                        let fw = FetchWallpapers()
+                        print("[DW] downloading \(name)")
+                        _ = await fw.DownloadWallpaper(str, name)
+                    }
+                    Man.shared.isStatus = false
+                    Man.shared.status = "Apply"
+                }
         }
     }
 }
+
 extension UIDocumentPickerViewController {
     @objc func fix_init(forOpeningContentTypes contentTypes: [UTType], asCopy: Bool) -> UIDocumentPickerViewController {
         return fix_init(forOpeningContentTypes: contentTypes, asCopy: true)
