@@ -24,13 +24,13 @@ A simple <a href="https://github.com/rooootdev/blobswap/tree/main/blobswap/explo
 Supports **iOS 17.0-27.3**
 
 > [!WARNING]
-> Flake may not work with **paid developer certificates**, please use a free developer cert (using your Apple account) or LiveContainer.
+> Flake may not work with **paid developer certificates**, please use a free developer certificate (using your Apple account) or LiveContainer.
 
 <br>
 
 ### What's to come:
 
-- [ ] Haptics
+- [x] Haptics
 
 - [x] Wallpaper Browser
 
@@ -38,7 +38,7 @@ Supports **iOS 17.0-27.3**
 
 - [ ] Video importing
 
-- [ ] Improved error handling
+- [x] Improved error handling
 
 - [ ] More?
 
