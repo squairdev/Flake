@@ -1,11 +1,20 @@
 # Builds Flake from source and publishes it.
 # SDK version picks the runner.
+#
+# The watchdog job runs beside the build on a runner that is always available and starts
+# the next attempt RETRY_AFTER_MINUTES after the build job got queued, up to MAX_RETRIES times.
 
 name: Build Flake
+run-name: Build Flake (attempt ${{ inputs.attempt }})
 
 on:
   workflow_dispatch:
     inputs:
+      attempt:
+        description: "(internal) attempt counter - the watchdog increments it, leave it at 1"
+        default: 1
+        required: false
+        type: number
       sdk_version:
         description: "iOS SDK version"
         default: "27.3"
@@ -33,6 +42,9 @@ concurrency:
 
 env:
   APPLICATION_NAME: Flake
+  BUILD_JOB_NAME: Build Flake
+  RETRY_AFTER_MINUTES: 10
+  MAX_RETRIES: 6
 
 jobs:
   build:
@@ -134,3 +146,65 @@ jobs:
           name: v${{ steps.sign.outputs.version }}-(${{ github.run_number }})
           files: ${{ steps.package.outputs.ipa }}
           draft: true
+
+  watchdog:
+    name: Observing runner queue
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      actions: write
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GH_REPO: ${{ github.repository }}
+      RUN_ID: ${{ github.run_id }}
+    steps:
+      - name: Start next attempt
+        env:
+          ATTEMPT: ${{ inputs.attempt }}
+        run: |
+          set -euo pipefail
+          deadline=$(( SECONDS + RETRY_AFTER_MINUTES * 60 ))
+          while [ "$SECONDS" -lt "$deadline" ]; do
+            status="$(gh api "repos/$GH_REPO/actions/runs/$RUN_ID/jobs" \
+              --jq "([.jobs[] | select(.name == \"$BUILD_JOB_NAME\") | .status] | first) // \"missing\"" \
+              2>/dev/null || true)"
+            case "$status" in
+              queued|"")
+                sleep 30
+                ;;
+              missing)
+                echo "::warning::this run has no job named '$BUILD_JOB_NAME', watchdog cannot tell whether a runner picked up the build job"
+                exit 0
+                ;;
+              *)
+                echo "A runner picked up the build job ($status)." >> "$GITHUB_STEP_SUMMARY"
+                exit 0
+                ;;
+            esac
+          done
+
+          if [ "$ATTEMPT" -gt "$MAX_RETRIES" ]; then
+            echo "::error::No runner picked up the build job in $ATTEMPT attempts (${RETRY_AFTER_MINUTES}min each, ~$(( RETRY_AFTER_MINUTES * ATTEMPT ))min); giving up."
+            {
+              echo "### No runner for the build"
+              echo
+              echo "The build job was still queued after $ATTEMPT attempts."
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+
+          next=$(( ATTEMPT + 1 ))
+          gh workflow run build.yml --ref "$GITHUB_REF_NAME" \
+            -f sdk_version="${{ inputs.sdk_version }}" \
+            -f deployment_target="${{ inputs.deployment_target }}" \
+            -f upload_artifact="${{ inputs.upload_artifact }}" \
+            -f create_release="${{ inputs.create_release }}" \
+            -f attempt="$next"
+          echo "::warning::no runner for the build job after ${RETRY_AFTER_MINUTES}min; attempt $next of $(( MAX_RETRIES + 1 )) started."
+          {
+            echo "### Attempt $ATTEMPT stopped waiting"
+            echo
+            echo "- \`$BUILD_JOB_NAME\` was still queued after ${RETRY_AFTER_MINUTES}min"
+            echo "- attempt $next of $(( MAX_RETRIES + 1 )) was started with \`attempt=$next\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+          gh run cancel "$RUN_ID" || true
