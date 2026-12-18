@@ -1,0 +1,136 @@
+# Builds Flake from source and publishes it.
+# SDK version picks the runner.
+
+name: Build Flake
+
+on:
+  workflow_dispatch:
+    inputs:
+      sdk_version:
+        description: "iOS SDK (27.x needs the xcode-27 image)"
+        default: "27.3"
+        required: true
+        type: string
+      deployment_target:
+        description: "Oldest iOS version the IPA runs on (IPHONEOS_DEPLOYMENT_TARGET)"
+        default: "17.0"
+        required: true
+        type: string
+      upload_artifact:
+        description: "Upload the IPA as workflow artifact"
+        default: true
+        required: false
+        type: boolean
+      create_release:
+        description: "Create draft release"
+        default: true
+        required: false
+        type: boolean
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  APPLICATION_NAME: Flake
+
+jobs:
+  build:
+    name: Build Flake
+    runs-on: ${{ fromJSON(inputs.sdk_version) >= 27 && 'xcode-27' || 'macos-latest' }}
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      # sdk iphoneos<version> only resolves when the runner's Xcode ships that SDK.
+      # If requested SDK version is not available, the build stops and names the
+      # versions that are installed.
+
+      - name: Check requested SDK
+        run: |
+          set -euo pipefail
+          echo "$(xcodebuild -version | head -n1) on macOS $(sw_vers -productVersion)"
+          installed="$(xcodebuild -showsdks | sed -n 's/.*-sdk \(iphoneos[0-9][0-9.]*\)$/\1/p' | sort -u | tr '\n' ' ')"
+          case " $installed " in
+            *" iphoneos${{ inputs.sdk_version }} "*) ;;
+            *)
+              echo "::error::iPhoneOS${{ inputs.sdk_version }} is not installed on this runner. Installed: ${installed:-none}" >&2
+              exit 1
+              ;;
+          esac
+          echo "iPhoneOS${{ inputs.sdk_version }}, deployment target iOS ${{ inputs.deployment_target }}." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Build the app
+        run: |
+          set -euo pipefail
+          xcodebuild -project "$APPLICATION_NAME.xcodeproj" \
+            -scheme "$APPLICATION_NAME" \
+            -configuration Release \
+            -sdk "iphoneos${{ inputs.sdk_version }}" \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build/DerivedDataApp \
+            IPHONEOS_DEPLOYMENT_TARGET="${{ inputs.deployment_target }}" \
+            clean build \
+            CODE_SIGN_IDENTITY="" CODE_SIGNING_REQUIRED=NO CODE_SIGN_ENTITLEMENTS="" CODE_SIGNING_ALLOWED=NO \
+            ASSETCATALOG_COMPILER_OPTIMIZATION=space DEPLOYMENT_POSTPROCESSING=YES \
+            STRIP_SWIFT_SYMBOLS=YES SEPARATE_STRIP=YES STRIP_STYLE=all
+
+      - name: Install ldid
+        run: brew install ldid
+
+      - name: Strip the signature and sign with ldid
+        id: sign
+        run: |
+          set -euo pipefail
+          app="build/DerivedDataApp/Build/Products/Release-iphoneos/$APPLICATION_NAME.app"
+          [ -d "$app" ] || { echo "::error::$app was not built" >&2; exit 1; }
+          codesign --remove "$app" 2>/dev/null || true
+          rm -rf "$app/_CodeSignature" "$app/embedded.mobileprovision"
+          ldid -S"flake/$APPLICATION_NAME.entitlements" "$app"
+          version="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Info.plist")"
+          echo "app=$app" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "Built $APPLICATION_NAME $version (${{ inputs.deployment_target }}+) from $(git rev-parse --short HEAD)." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Package the IPA
+        id: package
+        run: |
+          set -euo pipefail
+          app="${{ steps.sign.outputs.app }}"
+          ipa="${APPLICATION_NAME}_${{ steps.sign.outputs.version }}.ipa"
+          rm -rf build/Payload
+          mkdir -p build/Payload
+          cp -R "$app" "build/Payload/$APPLICATION_NAME.app"
+          (cd build && zip -q -9 -r -y "../$ipa" Payload)
+          listing="$(unzip -Z1 "$ipa")"
+          missing=""
+          for entry in "$APPLICATION_NAME" Info.plist; do
+            path="Payload/$APPLICATION_NAME.app/$entry"
+            grep -qx "$path" <<<"$listing" || missing="$missing $path"
+          done
+          [ -z "$missing" ] || { echo "::error::$ipa is missing:$missing" >&2; exit 1; }
+          ls -hl "$ipa"
+          echo "ipa=$ipa" >> "$GITHUB_OUTPUT"
+
+      - name: Upload Artifact
+        if: ${{ inputs.upload_artifact }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ env.APPLICATION_NAME }}_${{ steps.sign.outputs.version }}
+          path: ${{ steps.package.outputs.ipa }}
+          if-no-files-found: error
+
+      - name: Create Release
+        if: ${{ inputs.create_release }}
+        uses: softprops/action-gh-release@v3
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          #  run number keeps tags unique.
+          tag_name: v${{ steps.sign.outputs.version }}-(${{ github.run_number }})
+          name: v${{ steps.sign.outputs.version }}-(${{ github.run_number }})
+          files: ${{ steps.package.outputs.ipa }}
+          draft: true
