@@ -1,0 +1,63 @@
+# Re-runs a Build Flake run that no runner ever picked up.
+
+name: Build job retry
+
+on:
+  workflow_run:
+    workflows: ["Build Flake"]
+    types: [completed]
+
+env:
+  MAX_RETRIES: 6
+  # Must match WATCHDOG_MARKER in build.yml
+  WATCHDOG_MARKER: queue-watchdog
+
+jobs:
+  retry:
+    name: Retry build
+    if: >-
+      github.event.workflow_run.event == 'workflow_dispatch' &&
+      github.event.workflow_run.conclusion != 'success'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GH_REPO: ${{ github.repository }}
+      RUN_ID: ${{ github.event.workflow_run.id }}
+      ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+    steps:
+      - name: Re-run build
+        run: |
+          set -euo pipefail
+          current="$(gh api "repos/$GH_REPO/actions/runs/$RUN_ID" --jq .run_attempt 2>/dev/null || true)"
+          if [ -n "$current" ] && [ "$current" != "$ATTEMPT" ]; then
+            echo "Run $RUN_ID is already at attempt $current; this event is for attempt $ATTEMPT, nothing to do." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          
+          missing_runner=0
+          for job in $(gh api "repos/$GH_REPO/actions/runs/$RUN_ID/jobs" --jq '.jobs[].id'); do
+            messages="$(gh api "repos/$GH_REPO/check-runs/$job/annotations" \
+              --jq '.[].message' 2>/dev/null || true)"
+            case "$messages" in
+              *"$WATCHDOG_MARKER"*|*"not acquired by Runner"*) missing_runner=1; break ;;
+            esac
+          done
+          if [ "$missing_runner" = 0 ]; then
+            echo "Run $RUN_ID was not cancelled for a missing runner, nothing to retry." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          if [ "$ATTEMPT" -ge "$(( MAX_RETRIES + 1 ))" ]; then
+            echo "::error::attempt $ATTEMPT of Build Flake got no runner after $MAX_RETRIES retries; giving up."
+            {
+              echo "### No runner available"
+              echo
+              echo "All $ATTEMPT attempts of this run were cancelled without a runner being assigned."
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+
+          gh run rerun "$RUN_ID"
+          echo "::warning::attempt $ATTEMPT of Build Flake got no runner, re-run $(( ATTEMPT + 1 )) of $(( MAX_RETRIES + 1 ))."

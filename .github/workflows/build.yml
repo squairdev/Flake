@@ -1,20 +1,15 @@
 # Builds Flake from source and publishes it.
 # SDK version picks the runner.
 #
-# The watchdog job runs beside the build on a runner that is always available and starts
-# the next attempt RETRY_AFTER_MINUTES after the build job got queued, up to MAX_RETRIES times.
+# The watchdog job runs beside the build on a runner that is always available. If
+# no runner picks the build job up within RETRY_AFTER_MINUTES it cancels the attempt.
+# the retry workflow (retry.yml) re-runs the job.
 
 name: Build Flake
-run-name: Build Flake (attempt ${{ inputs.attempt }})
 
 on:
   workflow_dispatch:
     inputs:
-      attempt:
-        description: "(internal) attempt counter - the watchdog increments it, leave it at 1"
-        default: 1
-        required: false
-        type: number
       sdk_version:
         description: "iOS SDK version"
         default: "27.3"
@@ -44,7 +39,7 @@ env:
   APPLICATION_NAME: Flake
   BUILD_JOB_NAME: Build Flake
   RETRY_AFTER_MINUTES: 10
-  MAX_RETRIES: 6
+  WATCHDOG_MARKER: queue-watchdog
 
 jobs:
   build:
@@ -158,9 +153,7 @@ jobs:
       GH_REPO: ${{ github.repository }}
       RUN_ID: ${{ github.run_id }}
     steps:
-      - name: Start next attempt
-        env:
-          ATTEMPT: ${{ inputs.attempt }}
+      - name: Cancel attempt
         run: |
           set -euo pipefail
           deadline=$(( SECONDS + RETRY_AFTER_MINUTES * 60 ))
@@ -183,28 +176,11 @@ jobs:
             esac
           done
 
-          if [ "$ATTEMPT" -gt "$MAX_RETRIES" ]; then
-            echo "::error::No runner picked up the build job in $ATTEMPT attempts (${RETRY_AFTER_MINUTES}min each, ~$(( RETRY_AFTER_MINUTES * ATTEMPT ))min); giving up."
-            {
-              echo "### No runner for the build"
-              echo
-              echo "The build job was still queued after $ATTEMPT attempts."
-            } >> "$GITHUB_STEP_SUMMARY"
-            exit 1
-          fi
-
-          next=$(( ATTEMPT + 1 ))
-          gh workflow run build.yml --ref "$GITHUB_REF_NAME" \
-            -f sdk_version="${{ inputs.sdk_version }}" \
-            -f deployment_target="${{ inputs.deployment_target }}" \
-            -f upload_artifact="${{ inputs.upload_artifact }}" \
-            -f create_release="${{ inputs.create_release }}" \
-            -f attempt="$next"
-          echo "::warning::no runner for the build job after ${RETRY_AFTER_MINUTES}min; attempt $next of $(( MAX_RETRIES + 1 )) started."
+          echo "::warning::no runner picked the build job up after ${RETRY_AFTER_MINUTES}min. Cancelling attempt, ${WATCHDOG_MARKER}."
           {
-            echo "### Attempt $ATTEMPT stopped waiting"
+            echo "### No runner for the build"
             echo
             echo "- \`$BUILD_JOB_NAME\` was still queued after ${RETRY_AFTER_MINUTES}min"
-            echo "- attempt $next of $(( MAX_RETRIES + 1 )) was started with \`attempt=$next\`"
+            echo "- this attempt is cancelled; retry.yml re-runs the job with the same inputs"
           } >> "$GITHUB_STEP_SUMMARY"
           gh run cancel "$RUN_ID" || true
