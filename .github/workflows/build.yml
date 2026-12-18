@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       sdk_version:
-        description: "iOS SDK versiom"
+        description: "iOS SDK version"
         default: "27.3"
         required: true
         type: string
