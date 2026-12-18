@@ -7,17 +7,17 @@ on:
   workflow_dispatch:
     inputs:
       sdk_version:
-        description: "iOS SDK (27.x needs the xcode-27 image)"
+        description: "iOS SDK versiom"
         default: "27.3"
         required: true
         type: string
       deployment_target:
-        description: "Oldest iOS version the IPA runs on (IPHONEOS_DEPLOYMENT_TARGET)"
+        description: "Deployment target"
         default: "17.0"
         required: true
         type: string
       upload_artifact:
-        description: "Upload the IPA as workflow artifact"
+        description: "Upload IPA as workflow artifact"
         default: true
         required: false
         type: boolean
