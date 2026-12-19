@@ -52,25 +52,44 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
-      # sdk iphoneos<version> only resolves when the runner's Xcode ships that SDK.
-      # If requested SDK version is not available, the build stops and names the
-      # versions that are installed.
-
-      - name: Check requested SDK
+      # Xcode that has the requested SDK is selected when the default lacks it.
+      # If none of them has it, the build stops and names what is installed.
+      - name: Select the Xcode and check the requested SDK
         run: |
           set -euo pipefail
-          echo "$(xcodebuild -version | head -n1) on macOS $(sw_vers -productVersion)"
-          installed="$(xcodebuild -showsdks | sed -n 's/.*-sdk \(iphoneos[0-9][0-9.]*\)$/\1/p' | sort -u | tr '\n' ' ')"
-          case " $installed " in
-            *" iphoneos${{ inputs.sdk_version }} "*) ;;
-            *)
-              echo "::error::iPhoneOS${{ inputs.sdk_version }} is not installed on this runner. Installed: ${installed:-none}" >&2
-              exit 1
-              ;;
-          esac
-          echo "iPhoneOS${{ inputs.sdk_version }}, deployment target iOS ${{ inputs.deployment_target }}." >> "$GITHUB_STEP_SUMMARY"
+          version="${{ inputs.sdk_version }}"
+          selected_sdk="$(xcode-select -p)/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS$version.sdk"
 
-      - name: Build the app
+          if [ -d "$selected_sdk" ]; then
+            echo "The default Xcode ships iPhoneOS$version, keeping it."
+          else
+            for app in /Applications/Xcode*.app; do
+              [ -d "$app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS$version.sdk" ] || continue
+              sudo xcode-select -s "$app/Contents/Developer"
+              echo "Selected $app: it ships iPhoneOS$version, the default Xcode version does not."
+              break
+            done
+            selected_sdk="$(xcode-select -p)/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS$version.sdk"
+          fi
+
+          if [ ! -d "$selected_sdk" ]; then
+            echo "iPhoneOS$version is in none of the installed Xcode verions:"
+            for app in /Applications/Xcode*.app; do
+              sdks=""
+              for sdk in "$app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs"/iPhoneOS[0-9]*.sdk; do
+                [ -d "$sdk" ] || continue
+                sdks="$sdks $(basename "$sdk")"
+              done
+              printf '  %s:%s\n' "$(basename "$app")" "$sdks"
+            done
+            echo "::error::iPhoneOS$version is not installed on this runner."
+            exit 1
+          fi
+
+          echo "$(xcodebuild -version | head -n1) at $(xcode-select -p) on macOS $(sw_vers -productVersion)"
+          echo "iPhoneOS$version, deployment target iOS ${{ inputs.deployment_target }}." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Build app
         run: |
           set -euo pipefail
           xcodebuild -project "$APPLICATION_NAME.xcodeproj" \
@@ -102,7 +121,7 @@ jobs:
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "Built $APPLICATION_NAME $version (${{ inputs.deployment_target }}+) from $(git rev-parse --short HEAD)." >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Package the IPA
+      - name: Package IPA
         id: package
         run: |
           set -euo pipefail
