@@ -69,9 +69,7 @@ struct WorseView: View {
                         }
                     }
                 }
-                Section(header: Text("Imported Wallpapers")) {
-                    
-                    // a very shitty implementation
+                Section(){
                     if qf.imports.isEmpty{
                         Text("None imported :(")
                             .foregroundStyle(.secondary)
@@ -85,13 +83,19 @@ struct WorseView: View {
                             }
                         }
                     }
+                } header:{
+                    Text("Imported Wallpapers")
+                }footer:{
+                    if qf.imports.count > 10{
+                        Text("\(Image(systemName: "exclamationmark.triangle")) Applying more than 10 wallpapers at a time isn't recommended.")
+                            .foregroundStyle(.yellow)
+                    }
                 }
                 .fileImporter(isPresented: $importing, allowedContentTypes: [.item]){result in
                     qf.importwall(result)
                 }
             }
             .onAppear{qf.refresh()}
-            Spacer()
             
                 .fileImporter(isPresented: $importing, allowedContentTypes: [.zip,.tendies]){
                     result in

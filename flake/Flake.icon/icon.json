@@ -22,10 +22,10 @@
             }
           ],
           "glass" : true,
-          "image-name" : "snowflake.svg",
+          "image-name" : "snowflake 2.svg",
           "name" : "flake",
           "position" : {
-            "scale" : 40,
+            "scale" : 0.633,
             "translation-in-points" : [
               0,
               0
@@ -42,11 +42,5 @@
         "value" : 0.3
       }
     }
-  ],
-  "supported-platforms" : {
-    "circles" : [
-      "watchOS"
-    ],
-    "squares" : "shared"
-  }
+  ]
 }

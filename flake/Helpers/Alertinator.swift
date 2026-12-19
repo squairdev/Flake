@@ -77,4 +77,20 @@ public class Alertinator {
             topController.present(alert, animated: true)
         }
     }
+    @MainActor
+    public func dismiss(animated: Bool = true) async{
+        guard let cont = alertController,
+              cont.presentingViewController != nil else{
+            alertController = nil
+            return
+        }
+        await withCheckedContinuation{continuation in
+            cont.dismiss(animated: animated){
+                if self.alertController === cont{
+                    self.alertController = nil
+                }
+                continuation.resume()
+            }
+        }
+    }
 }
