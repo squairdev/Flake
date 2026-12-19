@@ -1,0 +1,228 @@
+# Builds Flake from source and publishes it.
+# SDK version picks the runner.
+
+# The watchdog job runs beside the build on a runner that is always available. If
+# no runner picks the build job up within RETRY_AFTER_MINUTES it cancels the attempt.
+# the retry workflow (retry.yml) re-runs the job.
+
+# Replaces assets with pre-compiled ones to reduce IPA file size.
+
+name: Build IPA
+
+on:
+  workflow_dispatch:
+    inputs:
+      sdk_version:
+        description: "iOS SDK version"
+        default: "27.3"
+        required: true
+        type: string
+      deployment_target:
+        description: "Deployment target"
+        default: "17.0"
+        required: true
+        type: string
+      upload_artifact:
+        description: "Upload IPA as workflow artifact"
+        default: true
+        required: false
+        type: boolean
+      create_release:
+        description: "Create draft release"
+        default: true
+        required: false
+        type: boolean
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  APPLICATION_NAME: Flake
+  BUILD_JOB_NAME: Build IPA
+  RETRY_AFTER_MINUTES: 10
+  WATCHDOG_MARKER: queue-watchdog
+
+jobs:
+  build:
+    name: Build IPA
+    runs-on: ${{ fromJSON(inputs.sdk_version) >= 27 && 'xcode-27' || 'macos-latest' }}
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Check precompiled asset catalog
+        run: |
+          set -euo pipefail
+          sources_hash="$(git ls-tree -r HEAD -- flake/Assets.xcassets flake/Flake.icon | shasum -a 256 | cut -d' ' -f1)"
+          recorded_hash="$(tr -d '[:space:]' < assets/catalog-sources.sha256)"
+          if [ "$sources_hash" != "$recorded_hash" ]; then
+            echo "::error::assets/Assets.car is stale: Recompile with SDK 26.5 and update assets/Assets.car and assets/catalog-sources.sha256!"
+            exit 1
+          fi
+          echo "assets/Assets.car $(shasum -a 256 assets/Assets.car | cut -d' ' -f1) matches $sources_hash." | tee -a "$GITHUB_STEP_SUMMARY"
+
+      # Xcode that has the requested SDK is selected when the default lacks it.
+      # If none of them has it, the build stops and names what is installed.
+      - name: Select Xcode version and check requested SDK
+        run: |
+          set -euo pipefail
+          version="${{ inputs.sdk_version }}"
+          selected_sdk="$(xcode-select -p)/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS$version.sdk"
+
+          if [ -d "$selected_sdk" ]; then
+            echo "The default Xcode ships iPhoneOS$version, keeping it."
+          else
+            for app in /Applications/Xcode*.app; do
+              [ -d "$app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS$version.sdk" ] || continue
+              sudo xcode-select -s "$app/Contents/Developer"
+              echo "Selected $app: it ships iPhoneOS$version, the default Xcode version does not."
+              break
+            done
+            selected_sdk="$(xcode-select -p)/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS$version.sdk"
+          fi
+
+          if [ ! -d "$selected_sdk" ]; then
+            echo "iPhoneOS$version is in none of the installed Xcode verions:"
+            for app in /Applications/Xcode*.app; do
+              sdks=""
+              for sdk in "$app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs"/iPhoneOS[0-9]*.sdk; do
+                [ -d "$sdk" ] || continue
+                sdks="$sdks $(basename "$sdk")"
+              done
+              printf '  %s:%s\n' "$(basename "$app")" "$sdks"
+            done
+            echo "::error::iPhoneOS$version is not installed on this runner."
+            exit 1
+          fi
+
+          echo "$(xcodebuild -version | head -n1) at $(xcode-select -p) on macOS $(sw_vers -productVersion)"
+          echo "iPhoneOS$version, deployment target iOS ${{ inputs.deployment_target }}." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Build app
+        run: |
+          set -euo pipefail
+          xcodebuild -project "$APPLICATION_NAME.xcodeproj" \
+            -scheme "$APPLICATION_NAME" \
+            -configuration Release \
+            -sdk "iphoneos${{ inputs.sdk_version }}" \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build/DerivedDataApp \
+            IPHONEOS_DEPLOYMENT_TARGET="${{ inputs.deployment_target }}" \
+            clean build \
+            CODE_SIGN_IDENTITY="" CODE_SIGNING_REQUIRED=NO CODE_SIGN_ENTITLEMENTS="" CODE_SIGNING_ALLOWED=NO \
+            ASSETCATALOG_COMPILER_OPTIMIZATION=space DEPLOYMENT_POSTPROCESSING=YES \
+            STRIP_SWIFT_SYMBOLS=YES SEPARATE_STRIP=YES STRIP_STYLE=all
+
+      - name: Use precompiled Assets.car
+        run: |
+          set -euo pipefail
+          app="build/DerivedDataApp/Build/Products/Release-iphoneos/$APPLICATION_NAME.app"
+          [ -d "$app" ] || { echo "::error::$app was not built" >&2; exit 1; }
+          before="$(stat -f%z "$app/Assets.car")"
+          cp assets/Assets.car "$app/Assets.car"
+          after="$(stat -f%z "$app/Assets.car")"
+          echo "Assets.car: $before bytes from actool iOS ${{ inputs.sdk_version }} -> $after bytes from assets/Assets.car." | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Install ldid
+        run: brew install ldid
+
+      - name: Strip the signature and sign with ldid
+        id: sign
+        run: |
+          set -euo pipefail
+          app="build/DerivedDataApp/Build/Products/Release-iphoneos/$APPLICATION_NAME.app"
+          [ -d "$app" ] || { echo "::error::$app was not built" >&2; exit 1; }
+          codesign --remove "$app" 2>/dev/null || true
+          rm -rf "$app/_CodeSignature" "$app/embedded.mobileprovision"
+          ldid -S"flake/$APPLICATION_NAME.entitlements" "$app"
+          version="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Info.plist")"
+          echo "app=$app" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "Built $APPLICATION_NAME $version (${{ inputs.deployment_target }}+) from $(git rev-parse --short HEAD)." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Package IPA
+        id: package
+        run: |
+          set -euo pipefail
+          app="${{ steps.sign.outputs.app }}"
+          ipa="${APPLICATION_NAME}_${{ steps.sign.outputs.version }}.ipa"
+          rm -rf build/Payload
+          mkdir -p build/Payload
+          cp -R "$app" "build/Payload/$APPLICATION_NAME.app"
+          (cd build && zip -q -9 -r -y "../$ipa" Payload)
+          listing="$(unzip -Z1 "$ipa")"
+          missing=""
+          for entry in "$APPLICATION_NAME" Info.plist; do
+            path="Payload/$APPLICATION_NAME.app/$entry"
+            grep -qx "$path" <<<"$listing" || missing="$missing $path"
+          done
+          [ -z "$missing" ] || { echo "::error::$ipa is missing:$missing" >&2; exit 1; }
+          ls -hl "$ipa"
+          echo "ipa=$ipa" >> "$GITHUB_OUTPUT"
+
+      - name: Upload Artifact
+        if: ${{ inputs.upload_artifact }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ env.APPLICATION_NAME }}_${{ steps.sign.outputs.version }}
+          path: ${{ steps.package.outputs.ipa }}
+          if-no-files-found: error
+
+      - name: Create Release
+        if: ${{ inputs.create_release }}
+        uses: softprops/action-gh-release@v3
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          #  run number keeps tags unique.
+          tag_name: v${{ steps.sign.outputs.version }}-(${{ github.run_number }})
+          name: v${{ steps.sign.outputs.version }}-(${{ github.run_number }})
+          files: ${{ steps.package.outputs.ipa }}
+          draft: true
+
+  watchdog:
+    name: Observing runner queue
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      actions: write
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GH_REPO: ${{ github.repository }}
+      RUN_ID: ${{ github.run_id }}
+    steps:
+      - name: Cancel attempt
+        run: |
+          set -euo pipefail
+          deadline=$(( SECONDS + RETRY_AFTER_MINUTES * 60 ))
+          while [ "$SECONDS" -lt "$deadline" ]; do
+            status="$(gh api "repos/$GH_REPO/actions/runs/$RUN_ID/jobs" \
+              --jq "([.jobs[] | select(.name == \"$BUILD_JOB_NAME\") | .status] | first) // \"missing\"" \
+              2>/dev/null || true)"
+            case "$status" in
+              queued|"")
+                sleep 30
+                ;;
+              missing)
+                echo "::warning::this run has no job named '$BUILD_JOB_NAME', watchdog cannot tell whether a runner picked up the build job"
+                exit 0
+                ;;
+              *)
+                echo "A runner picked up the build job ($status)." >> "$GITHUB_STEP_SUMMARY"
+                exit 0
+                ;;
+            esac
+          done
+
+          echo "::warning::no runner picked the build job up after ${RETRY_AFTER_MINUTES}min. Cancelling attempt, ${WATCHDOG_MARKER}."
+          {
+            echo "### No runner for the build"
+            echo
+            echo "- \`$BUILD_JOB_NAME\` was still queued after ${RETRY_AFTER_MINUTES}min"
+            echo "- this attempt is cancelled; retry.yml re-runs the job with the same inputs"
+          } >> "$GITHUB_STEP_SUMMARY"
+          gh run cancel "$RUN_ID" || true
