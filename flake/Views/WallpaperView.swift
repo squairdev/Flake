@@ -44,10 +44,7 @@ struct WallpaperView: View{
                                 Walls(wall: wall){
                                     Task{
                                         print("[DW] downloading \(wall.name)")
-                                        let success = await DownloadWallpaper(wall)
-                                        if success{
-                                            isalert = .importyay
-                                        }
+                                        await DownloadWallpaper(wall)
                                     }
                                 }
                             }
@@ -78,22 +75,12 @@ struct WallpaperView: View{
             walls = []
             loadWallpapers(wallDisplay)
         }
-        .alert(item: $isalert){e in
-            switch e{
-            case .importyay:
-                mgr.hapticSwitch(.success)
-                return Alert(title: Text("Imported Successfully!"), message: Text("The wallpaper will appear in the main view."), dismissButton: .default(Text("Dismiss")))
-            case .iPad:
-                mgr.hapticSwitch(.warning)
-                return Alert(title: Text("iPad rendering"),message: Text("iPads are not yet fully optimized for the explore tab yet, sorry! but you can still use it!"),dismissButton: .default(Text("Dismiss")))
-            }
-        }
     }
     
     func loadWallpapers(_ type:String){
         Task{
             if UIDevice.current.userInterfaceIdiom == .pad{
-                isalert = .iPad
+                Alertinator.shared.alert(title: "iPad Rendering", body: "iPads are not yet fully optimized for the explore tab yet, sorry! but you can still use it!")
             }
             walls = await waf.FetchWalls(type)
         }
@@ -101,7 +88,22 @@ struct WallpaperView: View{
 
     @discardableResult
     func DownloadWallpaper(_ wall: wallpapers) async -> Bool{
-        await waf.DownloadWallpaper("https://raw.githubusercontent.com/SerStars/Nugget-Wallpapers/refs/heads/main/\(wall.url)", wall.name)
+        if wall.url.contains("atums.world"){
+            let e = await waf.DownloadWallpaper(wall.url, wall.name)
+            if e{
+                mgr.hapticSwitch(.success)
+                Alertinator.shared.alert(title: "Imported Successfully!", body: "The wallpaper will appear in the main view.")
+                return true
+            }
+        }else{
+            let e = await waf.DownloadWallpaper("https://raw.githubusercontent.com/SerStars/Nugget-Wallpapers/refs/heads/main/\(wall.url)", wall.name)
+            if e{
+                mgr.hapticSwitch(.success)
+                Alertinator.shared.alert(title: "Imported Successfully!", body: "The wallpaper will appear in the main view.")
+                return true
+            }
+        }
+        return true
     }
 }
 

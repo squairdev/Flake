@@ -36,11 +36,14 @@ public class FetchWallpapers{
     
     @discardableResult
     func DownloadWallpaper(_ url: String, _ name: String? = nil) async -> Bool{
+        mgr.hapticTap()
         let wallurl = URL(string: url)
         let res = URLRequest(url: wallurl!)
 
         do{
+            Alertinator.shared.alert(title: "Downloading wallpaper", body: "This may take some time.", showCancel: false)
             let (data, response) = try await URLSession.shared.data(for: res) as! (Data, HTTPURLResponse)
+            await Alertinator.shared.dismiss()
             guard response.statusCode == 200 else{
                 print("[FW] can't fetch wallpaper: server responded with code \(response.statusCode)")
                 mgr.hapticSwitch(.error)
@@ -65,6 +68,7 @@ public class FetchWallpapers{
             WorseView().qf.refresh()
             return true
         } catch{
+            await Alertinator.shared.dismiss()
             print("[DW] can't download wallpaper: \(error.localizedDescription)")
             mgr.hapticSwitch(.error)
             Alertinator.shared.alert(title: "Failed to download/import wallpaper!", body: "Something went wrong when trying to get this wallpaper. Please see the logs.")

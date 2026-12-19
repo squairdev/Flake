@@ -78,6 +78,20 @@ struct SettingsView: View {
                         mgr.hapticTap()
                         Task{await Updater.shared.checkUpdates()}
                     }
+                    Button("Clear Imports",role: .destructive){
+                        mgr.hapticTap()
+                        guard let docsurl = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first else {return}
+                        let dir = docsurl.appendingPathComponent("Wallpapers", isDirectory: true)
+                        do{
+                            for folders in try FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil){
+                                try FileManager.default.removeItem(at: folders)
+                            }
+                            print("[RM] cleared imports")
+                        }catch{
+                            print("[RM] can't clear imports: \(error.localizedDescription)")
+                        }
+                        WorseView().qf.refresh()
+                    }
                 }
                 
                 Section(header: Text("Credits")){
