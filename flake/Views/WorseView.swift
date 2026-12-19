@@ -97,7 +97,7 @@ struct WorseView: View {
             }
             .onAppear{qf.refresh()}
             
-                .fileImporter(isPresented: $importing, allowedContentTypes: [.zip,.tendies]){
+                .fileImporter(isPresented: $importing, allowedContentTypes: [.data]){
                     result in
                         qf.importwall(result)
                 }
@@ -143,10 +143,6 @@ enum whichpop: Identifiable {
     case explore
     
     var id: Self {self}
-}
-
-extension UTType{
-    static let tendies = UTType(filenameExtension: "tendies", conformingTo: .zip)!
 }
 
 #Preview {
