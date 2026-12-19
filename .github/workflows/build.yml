@@ -1,9 +1,11 @@
 # Builds Flake from source and publishes it.
 # SDK version picks the runner.
-#
+
 # The watchdog job runs beside the build on a runner that is always available. If
 # no runner picks the build job up within RETRY_AFTER_MINUTES it cancels the attempt.
 # the retry workflow (retry.yml) re-runs the job.
+
+# Replaces assets with pre-compiled ones to reduce IPA file size.
 
 name: Build IPA
 
@@ -51,6 +53,17 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+
+      - name: Check precompiled asset catalog
+        run: |
+          set -euo pipefail
+          sources_hash="$(git ls-tree -r HEAD -- flake/Assets.xcassets flake/Flake.icon | shasum -a 256 | cut -d' ' -f1)"
+          recorded_hash="$(tr -d '[:space:]' < assets/catalog-sources.sha256)"
+          if [ "$sources_hash" != "$recorded_hash" ]; then
+            echo "::error::assets/Assets.car is stale: Recompile with SDK 26.5 and update assets/Assets.car and assets/catalog-sources.sha256!"
+            exit 1
+          fi
+          echo "assets/Assets.car $(shasum -a 256 assets/Assets.car | cut -d' ' -f1) matches $sources_hash." | tee -a "$GITHUB_STEP_SUMMARY"
 
       # Xcode that has the requested SDK is selected when the default lacks it.
       # If none of them has it, the build stops and names what is installed.
@@ -103,6 +116,16 @@ jobs:
             CODE_SIGN_IDENTITY="" CODE_SIGNING_REQUIRED=NO CODE_SIGN_ENTITLEMENTS="" CODE_SIGNING_ALLOWED=NO \
             ASSETCATALOG_COMPILER_OPTIMIZATION=space DEPLOYMENT_POSTPROCESSING=YES \
             STRIP_SWIFT_SYMBOLS=YES SEPARATE_STRIP=YES STRIP_STYLE=all
+
+      - name: Use precompiled Assets.car
+        run: |
+          set -euo pipefail
+          app="build/DerivedDataApp/Build/Products/Release-iphoneos/$APPLICATION_NAME.app"
+          [ -d "$app" ] || { echo "::error::$app was not built" >&2; exit 1; }
+          before="$(stat -f%z "$app/Assets.car")"
+          cp assets/Assets.car "$app/Assets.car"
+          after="$(stat -f%z "$app/Assets.car")"
+          echo "Assets.car: $before bytes from actool iOS {{ inputs.sdk_version }} -> $after bytes from assets/Assets.car." | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Install ldid
         run: brew install ldid
