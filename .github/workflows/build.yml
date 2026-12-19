@@ -125,7 +125,7 @@ jobs:
           before="$(stat -f%z "$app/Assets.car")"
           cp assets/Assets.car "$app/Assets.car"
           after="$(stat -f%z "$app/Assets.car")"
-          echo "Assets.car: $before bytes from actool iOS {{ inputs.sdk_version }} -> $after bytes from assets/Assets.car." | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "Assets.car: $before bytes from actool iOS ${{ inputs.sdk_version }} -> $after bytes from assets/Assets.car." | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Install ldid
         run: brew install ldid
