@@ -5,7 +5,7 @@
 # no runner picks the build job up within RETRY_AFTER_MINUTES it cancels the attempt.
 # the retry workflow (retry.yml) re-runs the job.
 
-name: Build Flake
+name: Build IPA
 
 on:
   workflow_dispatch:
@@ -37,13 +37,13 @@ concurrency:
 
 env:
   APPLICATION_NAME: Flake
-  BUILD_JOB_NAME: Build Flake
+  BUILD_JOB_NAME: Build IPA
   RETRY_AFTER_MINUTES: 10
   WATCHDOG_MARKER: queue-watchdog
 
 jobs:
   build:
-    name: Build Flake
+    name: Build IPA
     runs-on: ${{ fromJSON(inputs.sdk_version) >= 27 && 'xcode-27' || 'macos-latest' }}
     permissions:
       contents: write
@@ -54,7 +54,7 @@ jobs:
 
       # Xcode that has the requested SDK is selected when the default lacks it.
       # If none of them has it, the build stops and names what is installed.
-      - name: Select the Xcode and check the requested SDK
+      - name: Select Xcode version and check requested SDK
         run: |
           set -euo pipefail
           version="${{ inputs.sdk_version }}"

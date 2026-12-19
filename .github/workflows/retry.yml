@@ -1,10 +1,10 @@
-# Re-runs a Build Flake run that no runner ever picked up.
+# Re-runs a Build IPA run that no runner ever picked up.
 
 name: Build job retry
 
 on:
   workflow_run:
-    workflows: ["Build Flake"]
+    workflows: ["Build IPA"]
     types: [completed]
 
 env:
@@ -50,7 +50,7 @@ jobs:
           fi
 
           if [ "$ATTEMPT" -ge "$(( MAX_RETRIES + 1 ))" ]; then
-            echo "::error::attempt $ATTEMPT of Build Flake got no runner after $MAX_RETRIES retries; giving up."
+            echo "::error::attempt $ATTEMPT of Build IPA got no runner after $MAX_RETRIES retries; giving up."
             {
               echo "### No runner available"
               echo
@@ -60,4 +60,4 @@ jobs:
           fi
 
           gh run rerun "$RUN_ID"
-          echo "::warning::attempt $ATTEMPT of Build Flake got no runner, re-run $(( ATTEMPT + 1 )) of $(( MAX_RETRIES + 1 ))."
+          echo "::warning::attempt $ATTEMPT of Build IPA got no runner, re-run $(( ATTEMPT + 1 )) of $(( MAX_RETRIES + 1 ))."
