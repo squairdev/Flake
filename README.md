@@ -21,7 +21,7 @@ A simple <a href="https://github.com/rooootdev/blobswap/tree/main/blobswap/explo
 
 <br>
 
-Supports **iOS 17.0-27.3**
+Supports **iOS 17.0 and above**
 
 > [!WARNING]
 > Flake may not work with **paid developer certificates**, please use a free developer certificate (using your Apple account) or LiveContainer.
